@@ -88,7 +88,7 @@ class Run:
         ]
         logger.info("Creating Accelerator")
         self.accelerator = Accelerator(
-            even_batches=False,
+            #even_batches=False,
             kwargs_handlers=kwargs,
             split_batches=False,
             mixed_precision=self.train_params.get("precision", None),
@@ -209,7 +209,7 @@ class Run:
                     os.remove(
                         self.tracker.accelerator_state_dir + "/pytorch_model.bin.bak"
                     )
-
+    '''
     def launch(self):
         logger.info("Start training loop...")
 
@@ -232,6 +232,47 @@ class Run:
                         metrics = self.validate_epoch(epoch)
                         self._scheduler_step(SchedulerStepMoment.EPOCH, metrics)
                 self.save_training_state(epoch, metrics)
+
+        # Restore best model
+        self.restore_best_model()
+
+        if self.test_loader:
+            self.test()
+        self.end()
+    '''  
+    def launch(self, patience=10):
+        logger.info("Start training loop...")
+
+        best_metric = float("inf")  # usa -inf se la metrica è da massimizzare
+        wait = 0
+
+        for epoch in range(self.train_params["max_epochs"]):
+            logger.info(f'Epoch: {epoch}/{self.train_params["max_epochs"]}')
+            self.train_epoch(epoch)
+
+            metrics = None
+            improved = False
+
+            if self.val_loader and epoch % self.train_params.get("val_frequency", 1) == 0:
+                with self.tracker.validate():
+                    logger.info("Running Model Validation")
+                    metrics = self.validate_epoch(epoch)
+                    self._scheduler_step(SchedulerStepMoment.EPOCH, metrics)
+
+                    # Controllo early stopping
+                    current_val = metrics["loss"]  # o la metrica principale che vuoi monitorare
+                    if current_val < best_metric:
+                        best_metric = current_val
+                        wait = 0
+                        improved = True
+                    else:
+                        wait += 1
+
+            self.save_training_state(epoch, metrics)
+
+            if wait >= patience:
+                logger.info(f"Early stopping triggered after {epoch+1} epochs without improvement")
+                break
 
         # Restore best model
         self.restore_best_model()
@@ -331,13 +372,16 @@ class Run:
         with self.accelerator.no_sync(model=metrics):
             metrics.update(preds, gt)
             metrics_dict = metrics.compute()
-        # if tot_steps % self.tracker.log_frequency == 0:
-        #     for metric_name, metric_value in metrics_dict.items():
-        #         metric_value = torch.mean(self.accelerator.gather(metric_value))
-        #         self.tracker.log_metric(metric_name, metric_value)
-        # .item() to all values
-        metrics_dict = {k: v.item() for k, v in metrics_dict.items()}
-        return metrics_dict
+
+        # Converti tensori in scalari o liste
+        converted_metrics = {}
+        for k, v in metrics_dict.items():
+            if v.numel() == 1:        # singolo elemento → item()
+                converted_metrics[k] = v.item()
+            else:                     # più elementi → lista
+                converted_metrics[k] = v.tolist()
+
+        return converted_metrics
 
     def _update_val_metrics(
         self,

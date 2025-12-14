@@ -23,7 +23,7 @@ parameters:
     tags: [[PhenoBench, RoWeeder-PseudoGT, Unsupervised]]
   
   train:
-    max_epochs: [30]
+    max_epochs: [100]
     compile: [False]
     initial_lr: [0.00001]
     optimizer: [AdamW]
@@ -34,13 +34,15 @@ parameters:
   loss:
     class_weighting: [True]
     components:
-      - focal:
+      - lovasz:
           weight: 1.0
   model:
-    name: [erfnet] # path to model class or model name contained in EzDL or super-gradients
+    name: [flat] # path to model class or model name contained in EzDL or super-gradients
+    #name: [erfnet]
     params:
       input_channels: &input_channels [['images']]
-      num_classes: [3] # Number of classes in the dataset
+      version: [ "nvidia/mit-b2","nvidia/mit-b1","nvidia/mit-b0"]
+      #num_classes: [3] # Number of classes in the dataset
 
   dataset:
     root: ["dataset/PhenoBench"]
@@ -54,7 +56,7 @@ parameters:
       std: [[0.229, 0.224, 0.225]]
   dataloader:
     num_workers: [0]
-    batch_size: [8]
+    batch_size: [2]
   train_metrics:
     JaccardIndex: &metric_params
       num_classes: [3]
@@ -64,6 +66,10 @@ parameters:
   val_metrics:
     JaccardIndex: *metric_params
     F1Score: *metric_params
+    #F1Score: 
+    #  num_classes: [3]
+    #  task: [multiclass]
+    #  average: [none]
 
 other_grids: []
   # - seed: [123]

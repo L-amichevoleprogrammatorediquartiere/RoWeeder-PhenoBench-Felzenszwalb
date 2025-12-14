@@ -40,7 +40,7 @@ class LovaszSoftmax(Module):
             class_proba = probas[:, c] # Probabilities for this class
             
             fg = fg.view(-1)
-            class_proba = class_proba.view(-1)
+            class_proba = class_proba.reshape(-1)
             
             errors = (fg - class_proba).abs()
             errors_sorted, perm = torch.sort(errors, 0, descending=True)

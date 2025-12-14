@@ -185,7 +185,7 @@ class AbstractHoughCropRowDetector(CropRowDetector):
             else:
                 raise ValueError("Must be 2D tensor")
         components = cv2.connectedComponents(input_img.cpu().numpy())[1:]
-        components = torch.tensor(np.array(components)).cuda()
+        components = torch.tensor(np.array(components)).cuda() if torch.cuda.is_available() else torch.tensor(np.array(components)).cpu()
 
         def get_region(label):
             where_t = torch.where(label == components)
@@ -648,7 +648,7 @@ class HoughCropRowDetector(AbstractHoughCropRowDetector):
         Returns:
 
         """
-        crop_mask = mask.cuda()
+        crop_mask = mask.cuda() if torch.cuda.is_available() else mask.cpu()
         zero_reason = None
         uniform_statistic = None
         original_lines = torch.tensor([])
@@ -691,6 +691,8 @@ class HoughCropRowDetector(AbstractHoughCropRowDetector):
         return return_dict
 
 
+from skimage.segmentation import felzenszwalb
+
 class ExGVegetationDetector:
     def __init__(self, threshold=0.3, min_area=100) -> None:
         self.threshold = threshold
@@ -706,19 +708,25 @@ class ExGVegetationDetector:
         if image.shape[0] == 3 and image.shape[0] < image.shape[-1]:
             image = np.transpose(image, (1, 2, 0))
         image = image.astype(np.float32)
-        if image.max() > 1.0:
-            image = image / 255.0
-        r, g, b = image[:, :, 0], image[:, :, 1], image[:, :, 2]
-        r = (r - r.mean()) / (r.std() + 1e-15)
-        g = (g - g.mean()) / (g.std() + 1e-15)
-        b = (b - b.mean()) / (b.std() + 1e-15)
-        exg = 2 * g - r - b
-        binary_mask = (exg > self.threshold) 
-        binary_mask = binary_mask.astype(np.uint8)
-        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(binary_mask)
-        for num in range(num_labels):
-            if stats[num, cv2.CC_STAT_AREA] < self.min_area:
-                binary_mask[labels == num] = 0
-        binary_mask[binary_mask != 0] = 1
-        # Return as torch tensor for compatibility
+        
+        if image.max() <= 1.0:
+            image = (image * 255).astype(np.float32)
+        
+        rgb=cv2.cvtColor(image,cv2.COLOR_BGR2RGB)
+        segments = felzenszwalb(rgb, scale=50, sigma=0.5, min_size=15)
+        #print(segments)
+        r = rgb[:, :, 0].astype(np.float32)
+        g = rgb[:, :, 1].astype(np.float32)
+        b = rgb[:, :, 2].astype(np.float32)
+        #print(r)
+        #exg = 2 * g - r - b  # ExG standard, senza normalizzazione
+        exg = -10.797151*r + 23.826166*g + -17.655283*b + 37.101139*(2*g - r - b) + -2.164094
+        mask = np.zeros_like(exg, dtype=bool)
+        for segment_id in np.unique(segments):
+            segment_mask = segments == segment_id
+            exg_mean = np.mean(exg[segment_mask])
+            #print(f"[Segment {segment_id}] exg_mean = {exg_mean:.2f}")
+            if exg_mean > 700:
+                mask[segment_mask] = True
+        binary_mask = mask.astype(np.uint8)
         return torch.from_numpy(binary_mask).unsqueeze(0)

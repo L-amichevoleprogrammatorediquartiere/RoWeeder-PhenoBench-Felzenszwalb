@@ -91,7 +91,7 @@ def load_state_dict(model, state_dict):
         model.load_state_dict(state_dict)
 
 
-def get_segformer_encoder(version="nvidia/mit-b0"):
+def get_segformer_encoder(version="nvidia/mit-b1"):
     from transformers import SegformerForImageClassification, SegformerConfig
 
     encoder = SegformerForImageClassification.from_pretrained(version)

@@ -16,7 +16,7 @@ parameters:
   model:
     name: [pseudo_gt] # path to model class or model name contained in EzDL or super-gradients
     params:
-      gt_folder: [dataset/generated/val/phenobench_config/pseudogt] # path to the gt folder
+      gt_folder: [dataset/generated/phenobench_config/pseudogt] # path to the gt folder
 
   dataset: # parameters depending on the class you defined for the dataset
     preprocess:
@@ -37,6 +37,10 @@ parameters:
       task: [multiclass]
       average: [macro]
     F1Score: *metric_params
+    F1Score: 
+      num_classes: [3]
+      task: [multiclass]
+      average: [none]
 
 other_grids:
   # -   dataset: # parameters depending on the class you defined for the dataset
